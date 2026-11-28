@@ -142,11 +142,42 @@ def main():
           f"actual {n_all}.)")
 
     # near misses: trades missing exactly one trait
-    out["n_missed"] = (~out[["strong_close", "structure_confirmed", "fundamentals_pass",
-                              "good_rr", "not_thin"]]).sum(axis=1)
+    trait_cols = ["strong_close", "structure_confirmed", "fundamentals_pass", "good_rr", "not_thin"]
+    out["n_missed"] = (~out[trait_cols]).sum(axis=1)
     near = out[out["n_missed"] == 1]
     print(f"\nTrades missing exactly ONE trait: {len(near)}/{len(out)} "
           f"({100*len(near)/len(out):.1f}%)")
+
+    out.to_csv("historical_all_traits_rate.csv", index=False)
+    print("\nSaved per-trade detail to historical_all_traits_rate.csv")
+
+    # --- Does each trait actually predict a better outcome on its own? ---
+    print(f"\n{'='*70}\nDOES EACH TRAIT ACTUALLY PREDICT A BETTER OUTCOME?\n{'='*70}")
+    baseline_wr = 100 * (out["ret"] > 0).mean()
+    baseline_exp = 100 * out["ret"].mean()
+    print(f"Baseline (all {len(out)} trades, no filter): "
+          f"{baseline_wr:.1f}% win, {baseline_exp:+.2f}% expectancy\n")
+    for col in trait_cols:
+        yes, no = out[out[col]], out[~out[col]]
+        wr_y = 100 * (yes["ret"] > 0).mean() if len(yes) else float("nan")
+        exp_y = 100 * yes["ret"].mean() if len(yes) else float("nan")
+        wr_n = 100 * (no["ret"] > 0).mean() if len(no) else float("nan")
+        exp_n = 100 * no["ret"].mean() if len(no) else float("nan")
+        print(f"  {col:22s} PASS (n={len(yes):4d}): {wr_y:5.1f}% win, {exp_y:+6.2f}% exp   |  "
+              f"FAIL (n={len(no):4d}): {wr_n:5.1f}% win, {exp_n:+6.2f}% exp")
+
+    # --- Relaxed rule: "at least N of 5" instead of "all 5" ---
+    print(f"\n{'='*70}\n\"AT LEAST N OF 5\" -- HIT RATE vs EDGE TRADE-OFF\n{'='*70}")
+    out["n_pass"] = out[trait_cols].sum(axis=1)
+    for N in [5, 4, 3, 2, 1, 0]:
+        sub = out[out["n_pass"] >= N]
+        if len(sub) == 0:
+            print(f"  >= {N} traits: 0 trades")
+            continue
+        wr = 100 * (sub["ret"] > 0).mean()
+        exp = 100 * sub["ret"].mean()
+        print(f"  >= {N} traits: {len(sub):4d}/{len(out)} trades ({100*len(sub)/len(out):5.1f}%)  "
+              f"-- {wr:5.1f}% win, {exp:+6.2f}% expectancy")
 
 
 if __name__ == "__main__":
