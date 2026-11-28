@@ -8,15 +8,39 @@ scan a much wider universe (all US-listed common stocks above a liquidity floor)
 and show ONLY names that hit every validated high-conviction trait at once, right
 now?
 
-Required traits (chosen together: "require ALL at once"):
+[UPDATED 2026-11-28] "Require ALL at once" was tried first and shipped a hard
+dependency on 6 traits all firing together. A follow-up historical check
+(test_historical_all_traits_rate.py) found that combination NEVER happens --
+0 out of 1,849 real historical trades in the validated universe satisfied all
+5 scannable traits (fundamentals aside) simultaneously, even though each
+trait individually has a real, validated edge. ANDing them all together was
+a structurally empty filter, not evidence the setup is rare this week.
+
+That same test found `fundamentals_pass` (current-snapshot proxy, not
+point-in-time) does NOT predict a better outcome on its own (70.1% win when
+PASS vs 71.5% when not -- essentially flat/slightly worse), while the other
+four traits below all do. So fundamentals is now shown as INFORMATIONAL
+only, not a required gate, and the gate itself changed from "all 5" to
+"at least REQUIRED_N of the 4 real traits" -- validated trade-offs:
+  >=4 of 4: 39/1,849 historical trades (2.1%),  84.6% win, +24.1% expectancy
+  >=3 of 4: 313/1,849 (16.9%),                  77.6% win, +21.3% expectancy
+  >=2 of 4: 997/1,849 (53.9%),                  72.7% win, +18.3% expectancy
+  baseline (no filter):                         71.2% win, +16.0% expectancy
+Default REQUIRED_N = 3 -- meaningfully better than baseline on both win rate
+and expectancy, while still firing often enough to be useful week to week.
+
+Required/scored traits:
   1. Fresh FVB buy signal (position LONG, entered within the freshness window)
+     -- mandatory gate, not part of the N-of-4 count (a trade only exists at
+     all once this fires).
   2. STRONG entry close (close_position >= bt.CLOSE_POSITION_MIN_THRESHOLD)
   3. Daily AND Weekly structure BOTH read BULLISH (the validated "agree" tag --
      76.4% win vs 69.8% when they disagree, see mtf_structure_alignment_test)
-  4. Fundamentals PASS (Peter's checklist 2-4, via fundamentals_check.py)
-  5. Risk/reward from current price >= RR_MIN
-  6. NOT a thin band sample (straddle_n >= 75 -- enough real history behind the
+  4. Risk/reward from current price >= RR_MIN
+  5. NOT a thin band sample (straddle_n >= 75 -- enough real history behind the
      band itself, not just the historical trade count)
+Fundamentals (Peter's checklist 2-4, via fundamentals_check.py) is still
+computed and shown on every hit, but no longer required to pass.
 
 Pipeline (two stages, to keep this runnable in one GitHub Actions job):
   Stage A -- cheap liquidity screen. Pull the full list of US-listed common
@@ -52,6 +76,8 @@ DOLLAR_VOL_MIN = 10_000_000       # avg daily $ volume over the last month
 RR_MIN = 1.5
 FRESH_WEEKS = 12
 BATCH_SIZE = 200
+REQUIRED_N = 3   # of the 4 validated traits (strong_close, structure_confirmed,
+                 # good_rr, not_thin) -- see historical trade-off table above
 
 
 def get_us_common_stock_universe() -> list[str]:
@@ -199,34 +225,35 @@ def main():
         fund = fc.fundamentals_tag(tk)
         r["fund_rating"] = fund["rating"]
         r["fund_reason"] = fund["reason"]
+        if r["position"] != "LONG" or not r.get("fresh"):
+            continue  # mandatory gate -- not part of the N-of-4 score
         checks = {
-            "fresh_long": r["position"] == "LONG" and r.get("fresh"),
             "strong_close": r.get("entry_strength") == "STRONG",
             "structure_confirmed": r.get("structure_confirmed") is True,
-            "fundamentals_pass": fund["rating"] == "PASS",
             "good_rr": pd.notna(r.get("risk_reward")) and r["risk_reward"] >= RR_MIN,
             "not_thin": not r.get("thin_sample", True),
         }
         r["_checks"] = checks
-        if all(checks.values()):
+        r["n_pass"] = sum(checks.values())
+        if r["n_pass"] >= REQUIRED_N:
             hits.append(r)
         else:
             missed = [k for k, v in checks.items() if not v]
-            print(f"  {tk}: close but missed {missed}", file=sys.stderr)
+            print(f"  {tk}: {r['n_pass']}/4 -- missed {missed}", file=sys.stderr)
 
-    print(f"\n{'='*70}\nFINAL: {len(hits)} tickers hit EVERY required trait right now\n{'='*70}")
+    hits.sort(key=lambda r: r["n_pass"], reverse=True)
+    print(f"\n{'='*70}\nFINAL: {len(hits)} tickers hit >= {REQUIRED_N}/4 validated traits right now\n{'='*70}")
     if not hits:
-        print("None this run. See stderr log above for which trait each shortlist "
-              "candidate missed.")
+        print("None this run. See stderr log above for each shortlist candidate's score.")
     for r in hits:
-        print(f"\n{r['ticker']} — {r['rating']}")
+        print(f"\n{r['ticker']} — {r['rating']}  [{r['n_pass']}/4 traits]")
         print(f"  Entered {r['entry_date']} ({r['weeks_held']:.0f} wks ago), open P&L {r['open_pl_pct']:+.1f}%")
         print(f"  History: {r['hist_trades']:.0f} trades, {r['hist_win_rate']:.1f}% win, "
               f"{r['hist_expectancy']:+.1f}% expectancy")
         print(f"  Risk/reward from here: {r['risk_reward']:.2f}")
-        print(f"  Entry strength: STRONG close ({r['close_position']:.2f})")
+        print(f"  Entry strength: {r['entry_strength']} close ({r['close_position']:.2f})")
         print(f"  Daily structure: {r['daily_structure']}  |  Weekly structure: {r['weekly_structure']}")
-        print(f"  Fundamentals: {r['fund_rating']} — {r['fund_reason']}")
+        print(f"  Fundamentals (informational only): {r['fund_rating']} — {r['fund_reason']}")
 
 
 if __name__ == "__main__":
