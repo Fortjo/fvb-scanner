@@ -2,9 +2,10 @@ name: Small-Cap 33FVB Scan
 
 on:
   schedule:
-    # Saturday 08:00 UTC — separate day from the main weekly_scan.yml
-    # (Friday close), so the two emails don't land at the same time.
-    - cron: '0 8 * * 6'
+    # Same trigger time as weekly_scan.yml (Forty wants both emails to land
+    # together instead of hours apart, so he can review everything in one
+    # sitting). Keep this in sync if weekly_scan.yml's cron ever changes.
+    - cron: '30 21 * * 5'
   workflow_dispatch:
 
 jobs:
