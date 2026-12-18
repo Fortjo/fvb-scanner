@@ -61,6 +61,12 @@ def get_open_tickers() -> set:
     return set(df["ticker"].str.upper())
 
 
+def compute_entry_tp_target(df, entry_date, entry_price: float):
+    """Delegates to my_positions.py's implementation — same hybrid TP
+    logic applies regardless of which book the position is tracked in."""
+    return my_positions.compute_entry_tp_target(df, entry_date, entry_price)
+
+
 def build_positions_section():
     """Same format as the main book's positions section (TP trigger, lower
     band, FVB state, stale/below-stop alerts) — reuses my_positions.py's
