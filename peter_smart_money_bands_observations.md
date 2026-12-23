@@ -11,6 +11,21 @@ X posts (@pdicarlotrader). It is observation, not his official documentation.
 - The private "Combined Signal System" (used for his fund) and the multi-timeframe BX
   (monthly BX drawn over the weekly chart) have been members-only since at least Feb 2026.
 
+## CORRECTION (2026-12-23, from Forty, having read the "Elite Trader Playbook 2027" PDF)
+The "reverse-engineered 20-period EMA" theory below is WRONG as a description of his new
+indicator. There is no separate moving-average band. What he dropped the FVB for is this:
+the "band" IS the SMZ zone itself, drawn continuously and flipping meaning with structure --
+green while the last confirmed pivot low holds (prints the discount/buy zone below price),
+and the moment price breaks a NEW pivot HIGH (structure turns bullish again) it goes green
+and prints a fresh buy zone off the new leg. He exits when the protected low breaks (no
+exact stated entry trigger beyond "price is in the zone while it's green" -- confirmed with
+BX Trender one timeframe up from the trade chart: daily trade -> weekly BX; weekly trade ->
+monthly BX). This matches the Institutional Buy Zone (0.618-0.786) / Smart Money Zone
+(0.786-0.826) already in our SMZ module -- the zone math was never new, only how it's drawn.
+The EMA-fit below was a coincidental pixel match, not his actual rule; keep it for the
+backtest numbers (those are real, standalone tests of that variant) but not as a description
+of his current indicator.
+
 ## Chart readings (indicator value printed on his chart)
 | date (chart) | ticker | chart TF | reading | notes |
 |---|---|---|---|---|
@@ -86,3 +101,20 @@ is a direct test of his new band with our entry/exit rules, not an approximation
   - Losing years: 2002, 2008, 2011, 2022, 2026 (so far).
   Verdict: positive but mediocre, worse than our FVB; not added to the indicator. His own
   discretion (fundamentals, earnings, chart patterns) is not captured by these rules.
+
+## Weekly Silver Bullet (test_silver_bullet_weekly.py, 2026-12-23)
+Same setup, one timeframe up: weekly chart, weekly zone (10-week pivots), monthly BX only
+(one step up from the weekly trade TF, per Forty), stop on a weekly close below the low.
+167 large caps, weekly bars from daily data since 1995:
+- Weekly Silver Bullet: 1,531 trades, 58.4% win, +9.14% avg, PF 2.22, median hold 91 days.
+  Portfolio: CAGR +15.4%, max DD -29.3%.
+- Without BX filter: 55.4% win, +7.99% avg, PF 2.14; portfolio CAGR +14.4%, max DD -36.0%
+  (BX filter roughly halves the drawdown here too, same as the daily version).
+- Random bull-month entries, same target/stop DISTANCES: 60.0% win, +12.43% avg, PF 2.90;
+  portfolio CAGR +16.5%, max DD -19.9%, Sharpe 3.66 -- beats the real setup on every metric.
+Verdict: clearly better than the daily Silver Bullet (58% win / +15.4% CAGR vs 48.5% / +11.9%),
+and close to our 33-month FVB on growth (+15.4% vs +14.4%) but with a rougher drawdown
+(-29.3% vs -22.6%). Same conclusion as the daily test though: the random control with
+identical target/stop geometry does better across the board, so the edge here is the wide
+target / tighter stop (median +22% / -12%), not the zone timing itself. Not added to the
+indicator; our FVB stays the better risk-adjusted system.
